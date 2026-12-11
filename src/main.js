@@ -3,11 +3,11 @@ import '@fontsource/bebas-neue/latin-400.css'
 import './style.css'
 import { catalog, all, featured, collections, filterTitles } from './catalog.js'
 import { icon, button, $, escapeHTML, toast, formatTime } from './ui.js'
-import { play } from './player.js'
+import { mountPlayer } from './player.js'
+import { setupCarousel } from './carousel.js'
 
 const main = $('#content'),
-  panel = $('#panel'),
-  cinema = $('#cinema')
+  panel = $('#panel')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const routes = {
   home: 'Home',
@@ -25,11 +25,13 @@ let state = {
   profiles: [newProfile('Guest'), newProfile('Family')],
   motion: !reduced.matches,
   muted: false,
-  rotate: false,
+  rotate: true,
 }
 try {
   const data = JSON.parse(localStorage.getItem(storageKey))
-  if (data?.profiles?.[data.user]) state = data
+  if (data?.profiles?.[data.user]) {
+    state = { ...state, ...data, rotate: data.rotateConfigured ? data.rotate : true }
+  }
 } catch {
   /* The session remains usable when storage is disabled. */
 }
@@ -52,9 +54,9 @@ let page,
   genre = '',
   query = '',
   slide = 0,
-  timer,
+  carousel,
   dispose,
-  openTitle
+  releasePlayer
 const url = (name) => '#/' + name
 const footer =
   '<footer>Redflix &nbsp; · &nbsp; Trailer collection <button data-act="credits">Credits</button></footer>'
@@ -98,33 +100,41 @@ function listButton(id) {
 function actions(id, info = true) {
   const resume = profile().history[id]?.time >= 4
   return `<div class="actions">
-    <button class="primary" data-act="play:${id}">${icon('play', 21)}${resume ? 'Resume' : 'Watch'} Trailer</button>
+    <a class="primary" href="${url('watch/' + id)}" data-watch>${icon('play', 21)}${resume ? 'Resume' : 'Watch'} Trailer</a>
     ${listButton(id)}
     ${info ? button('details:' + id, 'info', 'More information', 'round', 23) : ''}
   </div>`
 }
 function hero() {
+  const rotateLabel = state.rotate ? 'Pause slideshow' : 'Resume slideshow'
   return `<section id="hero" aria-label="Featured titles" aria-roledescription="carousel">
     <div class="keyart"></div><div class="feature"></div>
     <div class="picker">
-      ${button('prev', 'prev', 'Previous featured title', 'step', 23)}
+      ${button('prev', 'up', 'Previous featured title', 'step', 23)}
       ${featured.map((id, i) => `<button data-act="slide:${i}" class="thumb" title="${catalog[id].title}" aria-label="Show ${catalog[id].title}"><img src="/thumbs/${id}.webp" alt=""></button>`).join('')}
-      ${button('next', 'next', 'Next featured title', 'step', 23)}
-      ${state.rotate ? button('rotate', 'pause', 'Pause slideshow', 'step', 20) : ''}
+      ${button('next', 'down', 'Next featured title', 'step', 23)}
+      ${button('rotate', state.rotate ? 'pause' : 'resume', rotateLabel, 'step rotation', 20)}
+      <span class="slide-timeline" aria-hidden="true"><span class="slide-progress"></span></span>
     </div>
   </section>`
 }
-function showSlide(i) {
+function showSlide(i, direction = Math.sign(i - slide)) {
+  const root = $('#hero')
+  if (!root) return
   slide = (i + featured.length) % featured.length
   const id = featured[slide],
     t = catalog[id]
   const art = $('.keyart')
+  root.style.setProperty('--slide-from', direction < 0 ? '34px' : '-34px')
+  const layer = document.createElement('div')
+  layer.className = 'art-layer'
   const image = new Image()
   image.alt = ''
   image.className = 'art art-' + id
   image.fetchPriority = 'high'
   image.src = '/art/' + id + '.webp'
-  art.replaceChildren(image)
+  layer.append(image)
+  art.replaceChildren(layer)
   $('.feature').innerHTML = `<div class="summary ${id}">
     <div class="kicker"><img src="/r.svg" alt="Redflix">${t.type === 'movies' ? 'Film' : 'Series'}</div>
     <h1><img class="title-art" src="/logos/${id}.webp" alt="${t.title}"></h1>
@@ -133,28 +143,21 @@ function showSlide(i) {
     ${tags(t)}${actions(id)}
   </div>`
   document.querySelectorAll('.thumb').forEach((el, j) => el.setAttribute('aria-pressed', j === slide))
-  clearInterval(timer)
-  if (state.rotate)
-    timer = setInterval(() => {
-      if (
-        !document.hidden &&
-        scrollY < 100 &&
-        !$('dialog[open]') &&
-        !$('#hero:focus-within') &&
-        !$('#hero:hover')
-      )
-        showSlide(slide + 1)
-    }, 9000)
+  carousel?.reset()
+  const nextArt = new Image()
+  nextArt.fetchPriority = 'low'
+  nextArt.src = '/art/' + featured[(slide + 1) % featured.length] + '.webp'
 }
 
 function card(id, wide = false) {
   const t = catalog[id],
     progress = profile().history[id]
-  return `<button class="card${wide ? ' wide' : ''}" data-act="${wide ? 'play' : 'details'}:${id}" aria-label="${wide ? 'Resume ' : ''}${escapeHTML(t.title)}">
+  const control = wide ? `a href="${url('watch/' + id)}" data-watch` : `button data-act="details:${id}"`
+  return `<${control} class="card${wide ? ' wide' : ''}" aria-label="${wide ? 'Resume ' : ''}${escapeHTML(t.title)}">
     <img src="/${wide ? 'art' : 'posters'}/${id}.webp" loading="lazy" alt="">
     <span class="preview">${icon('play', 20)}<strong>${escapeHTML(t.title)}</strong><small>${wide ? formatTime(progress.duration - progress.time) + ' left' : t.year + ' · ' + t.format}</small></span>
     ${progress?.time >= 4 ? `<span class="progress"><i style="width:${(100 * progress.time) / progress.duration}%"></i></span>` : ''}
-  </button>`
+  </${wide ? 'a' : 'button'}>`
 }
 function rail(key, name, ids, wide = false) {
   if (!ids.length) return ''
@@ -181,6 +184,9 @@ function syncRails() {
 }
 window.addEventListener('resize', syncRails)
 function home() {
+  carousel?.dispose()
+  dispose?.()
+  dispose = null
   const rows = Object.entries(collections).map(([key, [name, ids]]) => rail(key, name, ids))
   rows.splice(
     1,
@@ -189,8 +195,13 @@ function home() {
   )
   main.innerHTML = hero() + `<div class="rails">${rows.join('')}</div>` + footer
   syncRails()
-  showSlide(slide)
   const root = $('#hero')
+  carousel = setupCarousel(root, {
+    advance: (step = 1) => showSlide(slide + step),
+    rotates: () => state.rotate && !reduced.matches,
+    motion: () => state.motion && !reduced.matches,
+  })
+  showSlide(slide)
   if (state.motion && !reduced.matches) {
     import('./embers.js')
       .then(({ embers }) => {
@@ -198,20 +209,6 @@ function home() {
       })
       .catch(() => {}) // The page is usable without WebGL.
   }
-  let start
-  root.addEventListener(
-    'touchstart',
-    (e) => {
-      start = e.touches[0]
-    },
-    { passive: true },
-  )
-  root.addEventListener('touchend', (e) => {
-    if (!start) return
-    const dx = e.changedTouches[0].clientX - start.clientX
-    const dy = e.changedTouches[0].clientY - start.clientY
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) showSlide(slide - Math.sign(dx))
-  })
 }
 function library() {
   const title = page === 'collection' ? collections[section][0] : routes[page]
@@ -252,24 +249,45 @@ function results() {
     : `<div class="empty">${icon(empty[0], 42)}<h2>${empty[1]}</h2><p>${empty[2]}</p><a href="#/home">Browse Home</a></div>`
 }
 function render() {
+  const previousPage = page
+  releasePlayer?.()
+  releasePlayer = null
   panel.close()
-  cinema.close()
-  clearInterval(timer)
+  carousel?.dispose()
+  carousel = null
   dispose?.()
   dispose = null
   const [key, slug] = location.hash.slice(2).split('/')
+  const watching = key === 'watch' && Object.hasOwn(catalog, slug)
   page =
-    Object.hasOwn(routes, key) || (key === 'collection' && Object.hasOwn(collections, slug)) ? key : 'home'
+    watching || Object.hasOwn(routes, key) || (key === 'collection' && Object.hasOwn(collections, slug))
+      ? key
+      : 'home'
   section = slug
-  query = ''
-  genre = page === 'genres' && genres.includes(slug) ? slug : ''
-  document.title = (page === 'collection' ? collections[section][0] : routes[page]) + ' · Redflix'
+  const restore = previousPage === 'watch' ? history.state?.browse : null
+  query = page === 'search' ? restore?.query || '' : ''
+  genre = restore?.genre ?? (page === 'genres' && genres.includes(slug) ? slug : '')
+  const title = watching
+    ? catalog[slug].title + ' Trailer'
+    : page === 'collection'
+      ? collections[slug][0]
+      : routes[page]
+  document.title = title + ' · Redflix'
+  document.body.classList.toggle('watching', watching)
   document.body.classList.toggle('still', !state.motion)
-  header()
-  if (page === 'home') home()
-  else library()
-  if (page !== 'home') main.insertAdjacentHTML('beforeend', footer)
-  window.scrollTo(0, 0)
+  if (watching) {
+    releasePlayer = mountPlayer(main, slug, { profile: profile(), save, muted: state.muted })
+    main.focus({ preventScroll: true })
+  } else {
+    header()
+    if (page === 'home') home()
+    else {
+      library()
+      main.insertAdjacentHTML('beforeend', footer)
+    }
+    if (previousPage === 'watch' && page !== 'search') main.focus({ preventScroll: true })
+  }
+  window.scrollTo(0, restore?.top || 0)
 }
 function modal(content, type = '') {
   panel.className = type
@@ -280,7 +298,6 @@ function modal(content, type = '') {
 }
 function details(id) {
   const t = catalog[id]
-  openTitle = id
   const related = all.filter((key) => key !== id && catalog[key].genres.some((g) => t.genres.includes(g)))
   modal(
     `<div class="detail-bg"><img alt="" src="/art/${id}.webp"></div>
@@ -322,14 +339,10 @@ function settings() {
     (input) =>
       (input.onchange = () => {
         state[input.dataset.key] = input.checked
+        if (input.dataset.key === 'rotate') state.rotateConfigured = true
         save()
         document.body.classList.toggle('still', !state.motion)
-        if (page === 'home') {
-          dispose?.()
-          dispose = null
-          clearInterval(timer)
-          home()
-        }
+        if (page === 'home') home()
       }),
   )
 }
@@ -369,17 +382,14 @@ const actionsMap = {
   slide: (i) => showSlide(Number(i)),
   rotate: (_, el) => {
     state.rotate = !state.rotate
+    state.rotateConfigured = true
     save()
     el.innerHTML = icon(state.rotate ? 'pause' : 'resume', 20)
     el.title = state.rotate ? 'Pause slideshow' : 'Resume slideshow'
     el.setAttribute('aria-label', el.title)
-    if (!state.rotate) clearInterval(timer)
-    else showSlide(slide)
+    carousel.reset()
   },
   close: () => panel.close(),
-  'close-player': () => cinema.close(),
-  play: (id) =>
-    play(id, profile(), save, (current) => all[(all.indexOf(current) + 1) % all.length], state.muted),
   list: toggleList,
   details,
   profiles,
@@ -440,23 +450,38 @@ document.addEventListener('click', (event) => {
     } else actionsMap[action]?.(arg, el)
   }
   const link = event.target.closest('a[href^="#/"]')
+  if (
+    link &&
+    !event.defaultPrevented &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey
+  ) {
+    if (link.hasAttribute('data-watch')) {
+      event.preventDefault()
+      if (page === 'watch') {
+        history.replaceState(history.state, '', link.hash)
+      } else {
+        history.replaceState({ browse: { query, genre, top: scrollY } }, '')
+        history.pushState({ fromBrowse: true }, '', link.hash)
+      }
+      render()
+      return
+    }
+    if (link.hasAttribute('data-watch-back') && history.state?.fromBrowse) {
+      event.preventDefault()
+      history.back()
+      return
+    }
+  }
   if (link && link.hash === location.hash) render()
 })
-for (const dialog of [panel, cinema]) {
-  dialog.addEventListener('click', (e) => {
-    if (e.target !== dialog) return
-    const box = dialog.getBoundingClientRect()
-    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
-      dialog.close()
-  })
-}
-cinema.addEventListener('close', () => {
-  if (page === 'home') {
-    $('#continue').innerHTML = rail('history', 'Continue Watching', continueIds(), true)
-    syncRails()
-    $('.summary .actions').outerHTML = actions(featured[slide])
-  } else results()
-  if (panel.open && panel.classList.contains('detail')) details(openTitle)
+panel.addEventListener('click', (e) => {
+  if (e.target !== panel) return
+  const box = panel.getBoundingClientRect()
+  if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
+    panel.close()
 })
 addEventListener('keydown', (e) => {
   if ($('dialog[open]') || e.target.tagName === 'INPUT' || e.altKey || e.metaKey || e.ctrlKey) return
@@ -466,10 +491,18 @@ addEventListener('keydown', (e) => {
     $('input[type=search]')?.focus()
   }
   if (page === 'home' && scrollY < 80 && !e.target.closest('.rail')) {
-    if (e.key === 'ArrowRight') showSlide(slide + 1)
-    if (e.key === 'ArrowLeft') showSlide(slide - 1)
+    if (
+      ['ArrowRight', 'ArrowLeft'].includes(e.key) ||
+      (e.target.closest('.picker') && ['ArrowUp', 'ArrowDown'].includes(e.key))
+    ) {
+      e.preventDefault()
+      showSlide(slide + (['ArrowRight', 'ArrowDown'].includes(e.key) ? 1 : -1))
+    }
   }
 })
 addEventListener('scroll', () => document.body.classList.toggle('scrolled', scrollY > 32), { passive: true })
 addEventListener('hashchange', render)
+reduced.addEventListener('change', () => {
+  if (page === 'home') home()
+})
 render()

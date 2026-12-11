@@ -299,6 +299,11 @@ main:focus {
 .keyart {
   background: #060709;
 }
+.art-layer {
+  position: absolute;
+  inset: 0;
+  animation: slide-art 700ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
 .art {
   position: absolute;
   width: 83%;
@@ -307,9 +312,8 @@ main:focus {
   top: 0;
   object-fit: cover;
   object-position: center 28%;
-  animation:
-    reveal 0.55s ease both,
-    drift 24s ease-in-out infinite alternate;
+  transform: translate3d(var(--art-x, 0), var(--art-y, 0), 0) scale(1.035);
+  transition: transform 400ms ease-out;
   mask-image: linear-gradient(90deg, transparent, black 24%);
 }
 .art-dune,
@@ -347,7 +351,27 @@ main:focus {
   min-width: 410px;
 }
 .summary {
-  animation: enter 0.45s ease both;
+  animation: slide-feature 520ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+@keyframes slide-art {
+  from {
+    opacity: 0.35;
+    transform: translateY(var(--slide-from)) scale(1.025);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes slide-feature {
+  from {
+    opacity: 0.2;
+    transform: translateY(var(--slide-from));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .kicker {
   text-transform: uppercase;
@@ -437,6 +461,12 @@ main:focus {
   font-size: clamp(16px, 1.2vw, 24px);
 }
 .primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background 0.22s,
+    transform 0.22s;
   background: var(--red);
   padding: 0 2em;
   gap: 0.65em;
@@ -459,8 +489,31 @@ main:focus {
   background: #ffffff3b;
 }
 .picker {
+  position: relative;
   gap: clamp(6px, 0.55vw, 14px);
   margin-bottom: 2px;
+}
+.slide-timeline {
+  position: absolute;
+  inset: auto 30px -12px;
+  height: 2px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #ffffff30;
+}
+.slide-progress {
+  display: block;
+  height: 100%;
+  background: #ff3542;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.picker:has(.rotation[aria-label='Resume slideshow']) .slide-timeline,
+.still .slide-timeline {
+  visibility: hidden;
+}
+.still .art {
+  transform: none;
 }
 .thumb {
   width: clamp(64px, 5.65vw, 130px);
@@ -935,24 +988,58 @@ form .primary {
 .related .preview {
   display: none;
 }
-#cinema {
-  width: min(1120px, 147dvh);
-  padding: 0;
-  background: #0e0f13;
+.watching {
+  background: #08090b;
+  padding-bottom: 0;
+}
+.watching #header,
+.watching #nav {
+  display: none;
+}
+.watch-page {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
 }
 .player-head,
 .player-foot {
-  padding: 16px 22px;
-  gap: 12px;
+  padding: 14px clamp(16px, 3.5vw, 60px);
+  gap: 16px;
+  background: #0d0e12;
 }
-.player-head small {
+.player-head {
+  justify-content: flex-start;
+  border-bottom: 1px solid #ffffff1a;
+  min-height: 78px;
+}
+.watch-back {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 10px;
+  padding: 11px 13px;
+  background: #ffffff10;
+  font-size: 14px;
+  font-weight: 600;
+}
+.watch-back:hover,
+.player-foot button:hover,
+.next-video:hover {
+  background: #ffffff24;
+}
+.playing-title {
+  padding-left: 16px;
+  border-left: 1px solid #ffffff26;
+}
+.playing-title p {
   text-transform: uppercase;
   color: var(--muted);
   letter-spacing: 0.14em;
   font-size: 11px;
 }
-.player-head h2 {
-  font-size: 20px;
+.playing-title h1 {
+  font-size: clamp(18px, 2vw, 30px);
   margin-top: 4px;
 }
 .player-foot,
@@ -961,32 +1048,29 @@ form .primary {
   gap: 10px;
   flex-wrap: wrap;
 }
-.player-foot a {
+.player-foot .youtube-link {
   color: var(--muted);
   margin-right: auto;
 }
-.player-foot button {
+.player-foot button,
+.next-video {
   background: #ffffff10;
   border-radius: 8px;
   padding: 10px 14px;
 }
+.watch-stage {
+  display: grid;
+  place-items: center;
+  background: #000;
+}
 .screen {
   position: relative;
   aspect-ratio: 16/9;
+  width: min(100%, max(356px, calc((100dvh - 148px) * 16 / 9)));
   min-height: 200px;
   background: black;
-  display: grid;
-  place-items: center;
 }
-.loader {
-  width: 36px;
-  height: 36px;
-  border: 3px solid #444;
-  border-top-color: var(--red);
-  border-radius: 50%;
-  animation: spin 0.9s linear infinite;
-}
-iframe {
+.screen iframe {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -994,7 +1078,11 @@ iframe {
   border: 0;
 }
 .play-error {
-  margin-left: 22px;
+  padding: 12px 4vw;
+  color: var(--muted);
+}
+.watch-description {
+  display: none;
 }
 #toast {
   position: fixed;
@@ -1025,24 +1113,6 @@ iframe {
   to {
     opacity: 1;
     transform: none;
-  }
-}
-@keyframes reveal {
-  from {
-    opacity: 0.3;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@keyframes drift {
-  to {
-    transform: scale(1.04);
-  }
-}
-@keyframes spin {
-  to {
-    transform: rotate(1turn);
   }
 }
 @media (min-width: 1900px) {
@@ -1388,9 +1458,17 @@ iframe {
   .player-foot {
     padding: 12px;
   }
-  .player-head h2 {
-    padding: 0;
-    font-size: 17px;
+  .player-head {
+    min-height: 66px;
+    gap: 10px;
+  }
+  .watch-back {
+    padding: 9px;
+    font-size: 12px;
+    gap: 6px;
+  }
+  .playing-title {
+    padding-left: 10px;
   }
   .player-foot button,
   .player-foot a {
@@ -1399,6 +1477,9 @@ iframe {
   }
   .player-foot button {
     padding: 9px;
+  }
+  .slide-timeline {
+    inset-inline: 0;
   }
   #toast {
     bottom: 110px;
@@ -1440,27 +1521,21 @@ iframe {
   }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  #cinema {
-    width: 100vw;
-    max-width: none;
-    max-height: 100dvh;
-    border: 0;
-    border-radius: 0;
-  }
   .screen {
-    height: 100dvh;
-    width: 100%;
+    width: min(100%, max(356px, calc((100dvh - 130px) * 16 / 9)));
   }
-  .player-head {
-    position: fixed;
-    top: 0;
-    right: 0;
-    z-index: 2;
-    padding: 6px;
+}
+@media (orientation: portrait) and (max-width: 760px) {
+  .watch-page {
+    grid-template-rows: auto;
+    align-content: start;
   }
-  .player-head > div,
-  .player-foot {
-    display: none;
+  .watch-description {
+    display: block;
+    color: var(--muted);
+    padding: 20px 16px;
+    font-size: 14px;
+    line-height: 1.55;
   }
 }
 .still * {
@@ -1468,6 +1543,13 @@ iframe {
   transition: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
+  .rotation,
+  .slide-timeline {
+    display: none;
+  }
+  .art {
+    transform: none;
+  }
   * {
     animation: none !important;
     transition: none !important;

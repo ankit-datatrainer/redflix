@@ -29,10 +29,10 @@ Import the repository from GitHub and select the root directory. Use the Vite pr
 
 ## Features
 
-- Use the left and right arrows or swipe on touch screens to change the featured title. The profile menu includes settings for motion, carousel rotation and muted playback.
+- Featured titles rotate automatically. Use the carousel controls, arrow keys or a horizontal swipe to change titles. Pause rotation on the hero or change the default in Settings. The carousel respects your device's reduced-motion preference.
 - Press `/` to search. Filter by genre or search across titles, release years, languages and formats.
 - The plus button adds a title to My List. The check mark removes it.
-- Trailers play in YouTube's privacy-enhanced embed, with the player's own media controls and a direct link if embedding is unavailable. Availability may vary by region or change over time.
+- Each trailer has a shareable watch page with YouTube's privacy-enhanced player and its playback controls. The Back button returns to the catalogue, and a YouTube link is available if embedding is restricted.
 - Two editable local profiles keep separate watchlists and viewing histories in browser storage. Playback resumes after at least four seconds. No account or cross-device sync is involved.
 - The bell opens selected trailer recommendations. The catalogue and recommendations are curated locally.
 
