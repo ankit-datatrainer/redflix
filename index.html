@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#08090b" />
+    <meta
+      name="description"
+      content="Discover movies and series, watch real trailers, and save your favourites to a personal Redflix watchlist."
+    />
+    <link rel="icon" href="/r.svg" type="image/svg+xml" />
+    <link rel="preload" href="/art/stranger.webp" as="image" fetchpriority="high" />
+    <title>Redflix</title>
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header id="header"></header>
+    <nav aria-label="Main" id="nav"></nav>
+    <main id="content" tabindex="-1"></main>
+    <dialog id="panel"></dialog>
+    <dialog id="cinema" aria-label="Trailer player"></dialog>
+    <div id="toast" role="status"></div>
+    <noscript>Enable JavaScript to browse Redflix and play trailers.</noscript>
+  </body>
+</html>
